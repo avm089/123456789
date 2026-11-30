@@ -91,8 +91,25 @@ func _build_ui():
     status_label.position = Vector2(20,18)
     status_label.add_theme_font_size_override("font_size",19)
     root.add_child(status_label)
+    var stick_hint = Panel.new()
+    stick_hint.position = Vector2(35, 475)
+    stick_hint.size = Vector2(205, 205)
+    stick_hint.modulate = Color(0.8, 0.9, 1.0, 0.22)
+    stick_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    root.add_child(stick_hint)
+    var stick_label = Label.new()
+    stick_label.text = "移动摇杆"
+    stick_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    stick_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    stick_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    stick_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    stick_hint.add_child(stick_label)
+
     _add_hud_button(root,"开火",Vector2(1080,520),Vector2(150,90),_shoot)
     _add_hud_button(root,"换弹",Vector2(1080,425),Vector2(150,75),_reload)
+    _add_hud_button(root,"瞄准",Vector2(910,360),Vector2(140,58),_toggle_aim)
+    _add_hud_button(root,"蹲下",Vector2(910,425),Vector2(140,58),_toggle_crouch)
+    _add_hud_button(root,"跳跃",Vector2(910,490),Vector2(140,58),_jump)
     _add_hud_button(root,"撤离",Vector2(910,610),Vector2(140,60),_extract)
     _add_hud_button(root,"菜单",Vector2(1080,20),Vector2(150,50),_back_to_menu)
 
@@ -142,6 +159,18 @@ func _process(_delta):
     if hud_layer.visible and is_instance_valid(player):
         var mode_name = "全面战场" if mode == "battle" else "烽火地带"
         status_label.text = "%s | 生命 %d | 弹药 %d/%d | 击杀 %d | 物资 $%d" % [mode_name,player.health,ammo,reserve_ammo,kills,loot]
+
+func _toggle_aim():
+    if is_instance_valid(player):
+        player.call("toggle_aim")
+
+func _toggle_crouch():
+    if is_instance_valid(player):
+        player.call("toggle_crouch")
+
+func _jump():
+    if is_instance_valid(player):
+        player.call("jump")
 
 func _shoot():
     if ammo <= 0 or not is_instance_valid(player):
