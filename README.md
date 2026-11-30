@@ -18,6 +18,5 @@ Open the project in Godot 4.3+. Install matching Android export templates and co
 
 This is an original project inspired by the modern tactical shooter genre, not the official Delta Force game. No official copyrighted maps, characters, models or audio are included.
 
-
 ## CI build
 A GitHub Actions Android APK build is configured to run on pushes to the main branch and can also be started manually from the Actions tab.
