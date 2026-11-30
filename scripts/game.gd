@@ -13,6 +13,24 @@ var battle_won := false
 var menu_layer: CanvasLayer
 var hud_layer: CanvasLayer
 var status_label: Label
+var gm_panel: Panel
+var gm_inventory_label: Label
+var inventory: Dictionary = {}
+const ITEM_CATALOG := [
+    {"id":"rifle","name":"突击步枪","category":"武器"}, {"id":"sniper","name":"精确射手步枪","category":"武器"},
+    {"id":"shotgun","name":"霰弹枪","category":"武器"}, {"id":"pistol","name":"手枪","category":"武器"},
+    {"id":"smg","name":"冲锋枪","category":"武器"}, {"id":"lmg","name":"轻机枪","category":"武器"},
+    {"id":"ammo_556","name":"5.56毫米弹药","category":"弹药"}, {"id":"ammo_762","name":"7.62毫米弹药","category":"弹药"},
+    {"id":"ammo_9","name":"9毫米弹药","category":"弹药"}, {"id":"ammo_12","name":"12号霰弹","category":"弹药"},
+    {"id":"scope","name":"光学瞄准镜","category":"配件"}, {"id":"suppressor","name":"消音器","category":"配件"},
+    {"id":"grip","name":"垂直握把","category":"配件"}, {"id":"mag","name":"扩容弹匣","category":"配件"},
+    {"id":"armor","name":"防弹衣","category":"护甲"}, {"id":"helmet","name":"防弹头盔","category":"护甲"},
+    {"id":"medkit","name":"医疗包","category":"医疗"}, {"id":"bandage","name":"绷带","category":"医疗"},
+    {"id":"stim","name":"急救针","category":"医疗"}, {"id":"backpack","name":"大型背包","category":"装备"},
+    {"id":"grenade","name":"破片手雷","category":"投掷物"}, {"id":"smoke","name":"烟雾弹","category":"投掷物"},
+    {"id":"keycard","name":"区域门禁卡","category":"任务道具"}, {"id":"intel","name":"情报文件","category":"任务道具"},
+    {"id":"cash","name":"战场现金","category":"货币"}
+]
 
 func _ready():
     _build_world()
@@ -141,6 +159,8 @@ func _build_ui():
     _add_hud_button(root,"跳跃",Vector2(910,490),Vector2(140,58),_jump)
     _add_hud_button(root,"撤离",Vector2(910,610),Vector2(140,60),_extract)
     _add_hud_button(root,"菜单",Vector2(1080,20),Vector2(150,50),_back_to_menu)
+    _add_hud_button(root,"GM权限",Vector2(910,20),Vector2(150,50),_toggle_gm_panel)
+    _build_gm_panel(root)
 
 func _add_menu_button(parent: Control, label: String, selected_mode: String):
     var button = Button.new()
@@ -165,6 +185,9 @@ func _start_mode(selected_mode: String):
     loot = 0
     capture_progress = 0.0
     battle_won = false
+    inventory.clear()
+    if is_instance_valid(gm_panel):
+        gm_panel.visible = false
     if is_instance_valid(player):
         player.queue_free()
     for foe in enemies:
@@ -185,6 +208,101 @@ func _start_mode(selected_mode: String):
         enemies.append(foe)
     menu_layer.visible = false
     hud_layer.visible = true
+
+func _build_gm_panel(root: Control):
+    gm_panel = Panel.new()
+    gm_panel.position = Vector2(330, 65)
+    gm_panel.size = Vector2(570, 590)
+    gm_panel.visible = false
+    root.add_child(gm_panel)
+    var layout = VBoxContainer.new()
+    layout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    layout.add_theme_constant_override("separation", 7)
+    gm_panel.add_child(layout)
+    var title = Label.new()
+    title.text = "离线 GM 管理台 · 全物品权限"
+    title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    title.add_theme_font_size_override("font_size", 22)
+    layout.add_child(title)
+    gm_inventory_label = Label.new()
+    gm_inventory_label.text = "背包：空"
+    gm_inventory_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    layout.add_child(gm_inventory_label)
+    var actions = HBoxContainer.new()
+    layout.add_child(actions)
+    var all_button = Button.new()
+    all_button.text = "一键添加全部物品（每种 x99）"
+    all_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    all_button.pressed.connect(_grant_all_items)
+    actions.add_child(all_button)
+    var close_button = Button.new()
+    close_button.text = "关闭"
+    close_button.pressed.connect(func(): gm_panel.visible = false)
+    actions.add_child(close_button)
+    var scroll = ScrollContainer.new()
+    scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    layout.add_child(scroll)
+    var item_list = VBoxContainer.new()
+    item_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    scroll.add_child(item_list)
+    var current_category := ""
+    for item in ITEM_CATALOG:
+        if item.category != current_category:
+            current_category = item.category
+            var heading = Label.new()
+            heading.text = "【%s】" % current_category
+            item_list.add_child(heading)
+        var item_button = Button.new()
+        item_button.text = "添加：%s +10" % item.name
+        item_button.pressed.connect(func(): _grant_item(item.id, 10))
+        item_list.add_child(item_button)
+    var heal_button = Button.new()
+    heal_button.text = "恢复生命至 100"
+    heal_button.pressed.connect(func():
+        if is_instance_valid(player):
+            player.health = 100
+            _refresh_gm_inventory()
+    )
+    layout.add_child(heal_button)
+    var ammo_button = Button.new()
+    ammo_button.text = "补满弹药"
+    ammo_button.pressed.connect(func():
+        ammo = 30
+        reserve_ammo = 999
+    )
+    layout.add_child(ammo_button)
+
+func _toggle_gm_panel():
+    if is_instance_valid(gm_panel):
+        gm_panel.visible = not gm_panel.visible
+        _refresh_gm_inventory()
+
+func _grant_item(item_id: String, amount: int):
+    inventory[item_id] = int(inventory.get(item_id, 0)) + amount
+    if item_id == "cash":
+        loot += amount * 100
+    _refresh_gm_inventory()
+
+func _grant_all_items():
+    for item in ITEM_CATALOG:
+        inventory[item.id] = maxi(int(inventory.get(item.id, 0)), 99)
+    loot += 100000
+    ammo = 30
+    reserve_ammo = 999
+    if is_instance_valid(player):
+        player.health = 100
+    _refresh_gm_inventory()
+    status_label.text = "GM：已解锁全部物品，每种至少 99 个"
+
+func _refresh_gm_inventory():
+    if not is_instance_valid(gm_inventory_label):
+        return
+    var lines: Array[String] = []
+    for item in ITEM_CATALOG:
+        var count := int(inventory.get(item.id, 0))
+        if count > 0:
+            lines.append("%s x%d" % [item.name, count])
+    gm_inventory_label.text = "背包：" + ("、".join(lines) if not lines.is_empty() else "空")
 
 func _process(delta):
     if hud_layer.visible and is_instance_valid(player):
