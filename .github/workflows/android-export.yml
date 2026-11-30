@@ -2,6 +2,8 @@ name: Android APK Export
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
 
 jobs:
   export:
