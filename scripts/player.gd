@@ -1,6 +1,7 @@
 extends CharacterBody3D
 
 var health := 100
+var gm_invincible := false
 var move_speed := 6.0
 var yaw := 0.0
 var pitch := 0.0
@@ -91,6 +92,8 @@ func toggle_aim():
     $Camera3D.fov = 48.0 if is_aiming else 75.0
 
 func take_damage(amount: int):
+    if gm_invincible:
+        return
     health = maxi(0, health - amount)
     if health == 0:
         health = 100
