@@ -1,7 +1,7 @@
 extends Node3D
 const PLAYER_SCRIPT = preload("res://scripts/player.gd")
 const ENEMY_SCRIPT = preload("res://scripts/enemy.gd")
-var player: CharacterBody3D
+var player
 var enemies: Array[Node3D] = []
 var mode := "battle"
 var ammo := 30
@@ -131,8 +131,8 @@ func _start_mode(selected_mode: String):
         var foe = CharacterBody3D.new()
         foe.set_script(ENEMY_SCRIPT)
         foe.position = Vector3(-18+(i%4)*12,1,-18+int(i/4)*12)
-        foe.target = player
-        foe.died.connect(_on_enemy_died)
+        foe.set("target", player)
+        foe.connect("died", _on_enemy_died)
         add_child(foe)
         enemies.append(foe)
     menu_layer.visible = false
