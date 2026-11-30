@@ -36,7 +36,7 @@ func _physics_process(delta):
         velocity.x = 0
         velocity.z = 0
         if attack_timer <= 0:
-            target.take_damage(6)
+            target.call("take_damage", 6)
             attack_timer = 1.0
     else:
         velocity.x = 0
