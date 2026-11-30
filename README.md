@@ -15,3 +15,7 @@ This is an early prototype, not a finished mobile game. Touch joystick, full ani
 Open the project in Godot 4.3+. Install matching Android export templates and configure Android SDK/JDK. Add an Android export preset named Android before running the workflow.
 
 This is an original project inspired by the modern tactical shooter genre, not the official Delta Force game. No official copyrighted maps, characters, models or audio are included.
+
+
+## CI build
+A GitHub Actions Android APK build is configured to run on pushes to the main branch and can also be started manually from the Actions tab.
