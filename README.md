@@ -1,0 +1,17 @@
+# Delta Warzone Offline — Android FPS Prototype
+
+Godot 4.3+ offline 3D tactical shooter starter project.
+
+## Included
+- Two mode selections: 全面战场 and 烽火地带.
+- Procedural arena, warehouse, cover, containers and extraction area.
+- First-person camera, keyboard movement, hitscan shooting and reload.
+- Basic enemy AI pursuit and close-range damage.
+- Android export workflow starter.
+
+## Current limitations
+This is an early prototype, not a finished mobile game. Touch joystick, full animations, sound, AI ranged combat, complete objectives, persistent inventory, performance tuning and signed release packaging still need development.
+
+Open the project in Godot 4.3+. Install matching Android export templates and configure Android SDK/JDK. Add an Android export preset named Android before running the workflow.
+
+This is an original project inspired by the modern tactical shooter genre, not the official Delta Force game. No official copyrighted maps, characters, models or audio are included.
