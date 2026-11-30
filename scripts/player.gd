@@ -29,16 +29,16 @@ func _ready():
     camera.current = true
     add_child(camera)
 
-func _physics_process(delta):
-    var input_vector := mobile_move
+func _physics_process(delta: float) -> void:
+    var input_vector: Vector2 = mobile_move
     if Input.is_key_pressed(KEY_W): input_vector.y -= 1.0
     if Input.is_key_pressed(KEY_S): input_vector.y += 1.0
     if Input.is_key_pressed(KEY_A): input_vector.x -= 1.0
     if Input.is_key_pressed(KEY_D): input_vector.x += 1.0
     input_vector = input_vector.limit_length(1.0)
 
-    var direction := (global_transform.basis * Vector3(input_vector.x, 0, input_vector.y)).normalized()
-    var speed := move_speed * (0.55 if is_crouching else 1.0)
+    var direction: Vector3 = (global_transform.basis * Vector3(input_vector.x, 0, input_vector.y)).normalized()
+    var speed: float = move_speed * (0.55 if is_crouching else 1.0)
     velocity.x = direction.x * speed
     velocity.z = direction.z * speed
 
@@ -66,8 +66,9 @@ func _input(event):
             mobile_move = Vector2.ZERO
     elif event is InputEventScreenDrag:
         if event.index == move_touch_id:
-            var delta := (event.position - move_touch_origin) / 75.0
-            mobile_move = Vector2(clamp(delta.x, -1.0, 1.0), clamp(delta.y, -1.0, 1.0))
+            var drag_delta: Vector2 = event.position - move_touch_origin
+            drag_delta /= 75.0
+            mobile_move = Vector2(clamp(drag_delta.x, -1.0, 1.0), clamp(drag_delta.y, -1.0, 1.0))
         elif event.position.x > get_viewport().size.x * 0.42:
             yaw -= event.relative.x * 0.004
             pitch = clamp(pitch - event.relative.y * 0.004, -1.2, 1.2)
