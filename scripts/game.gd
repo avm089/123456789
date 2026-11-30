@@ -8,6 +8,8 @@ var ammo := 30
 var reserve_ammo := 120
 var kills := 0
 var loot := 0
+var capture_progress := 0.0
+var battle_won := false
 var menu_layer: CanvasLayer
 var hud_layer: CanvasLayer
 var status_label: Label
@@ -39,6 +41,33 @@ func _build_world():
         _add_box("Cover", Vector3(-24+(i%4)*16,1,-8+int(i/4)*24), Vector3(5,2,2), Color(0.42,0.43,0.40))
     for i in range(6):
         _add_box("Container", Vector3(-20+i*8,1.5,15), Vector3(6,3,3), Color(0.24,0.34,0.31))
+    for i in range(5):
+        _add_loot_pickup(Vector3(-16 + i * 8, 0.7, 4 + (i % 2) * 8))
+
+func _add_loot_pickup(pos: Vector3):
+    var area := Area3D.new()
+    area.position = pos
+    var mesh_instance := MeshInstance3D.new()
+    var mesh := BoxMesh.new()
+    mesh.size = Vector3(0.9, 0.7, 0.9)
+    mesh_instance.mesh = mesh
+    var material := StandardMaterial3D.new()
+    material.albedo_color = Color(0.75, 0.58, 0.18)
+    material.metallic = 0.35
+    mesh_instance.material_override = material
+    area.add_child(mesh_instance)
+    var collision := CollisionShape3D.new()
+    var shape := BoxShape3D.new()
+    shape.size = Vector3(1.4, 1.2, 1.4)
+    collision.shape = shape
+    area.add_child(collision)
+    area.body_entered.connect(func(body):
+        if body == player and mode == "extraction":
+            var value := randi_range(120, 450)
+            loot += value
+            area.queue_free()
+    )
+    add_child(area)
 
 func _add_box(label: String, pos: Vector3, dimensions: Vector3, tint: Color):
     var body = StaticBody3D.new()
@@ -134,6 +163,8 @@ func _start_mode(selected_mode: String):
     reserve_ammo = 120
     kills = 0
     loot = 0
+    capture_progress = 0.0
+    battle_won = false
     if is_instance_valid(player):
         player.queue_free()
     for foe in enemies:
@@ -155,10 +186,21 @@ func _start_mode(selected_mode: String):
     menu_layer.visible = false
     hud_layer.visible = true
 
-func _process(_delta):
+func _process(delta):
     if hud_layer.visible and is_instance_valid(player):
         var mode_name = "全面战场" if mode == "battle" else "烽火地带"
-        status_label.text = "%s | 生命 %d | 弹药 %d/%d | 击杀 %d | 物资 $%d" % [mode_name,player.health,ammo,reserve_ammo,kills,loot]
+        var objective_text = ""
+        if mode == "battle" and not battle_won:
+            if player.global_position.distance_to(Vector3(0, 1, -4)) < 9.0:
+                capture_progress = minf(100.0, capture_progress + delta * 12.0)
+            if capture_progress >= 100.0:
+                battle_won = true
+            objective_text = " | 据点占领 %.0f%%" % capture_progress
+        elif mode == "battle" and battle_won:
+            objective_text = " | 据点已占领·任务完成"
+        else:
+            objective_text = " | 搜刮物资并前往绿色撤离区"
+        status_label.text = "%s | 生命 %d | 弹药 %d/%d | 击杀 %d | 物资 $%d%s" % [mode_name,player.health,ammo,reserve_ammo,kills,loot,objective_text]
 
 func _toggle_aim():
     if is_instance_valid(player):
