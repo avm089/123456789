@@ -20,3 +20,4 @@ This is an original project inspired by the modern tactical shooter genre, not t
 
 ## CI build
 A GitHub Actions Android APK build is configured to run on pushes to the main branch and can also be started manually from the Actions tab.
+
