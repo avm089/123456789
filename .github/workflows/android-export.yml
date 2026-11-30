@@ -64,6 +64,9 @@ jobs:
       - name: Import project
         run: godot --headless --editor --path . --import
 
+      - name: Configure Godot Android export paths
+        run: godot --headless --editor --path . --script res://scripts/configure_android_export.gd
+
       - name: Export APK
         run: |
           mkdir -p build
