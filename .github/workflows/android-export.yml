@@ -63,6 +63,17 @@ jobs:
           use-dotnet: false
           include-templates: true
 
+      - name: Install Godot Android export templates
+        run: |
+          TEMPLATE_URL="https://github.com/godotengine/godot-builds/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz"
+          mkdir -p "$RUNNER_TEMP/godot-templates" "$HOME/.local/share/godot/export_templates/4.3.stable"
+          curl --fail --location --retry 3 "$TEMPLATE_URL" -o "$RUNNER_TEMP/godot-export-templates.tpz"
+          unzip -q -o "$RUNNER_TEMP/godot-export-templates.tpz" -d "$RUNNER_TEMP/godot-templates"
+          cp -a "$RUNNER_TEMP/godot-templates/templates/." "$HOME/.local/share/godot/export_templates/4.3.stable/"
+          test -s "$HOME/.local/share/godot/export_templates/4.3.stable/android_debug.apk"
+          test -s "$HOME/.local/share/godot/export_templates/4.3.stable/android_release.apk"
+          ls -lh "$HOME/.local/share/godot/export_templates/4.3.stable/android_"*.apk
+
       - name: Configure Godot Android export paths
         run: |
           mkdir -p "$HOME/.config/godot"
