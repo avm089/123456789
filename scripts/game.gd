@@ -271,6 +271,49 @@ func _build_gm_panel(root: Control):
         reserve_ammo = 999
     )
     layout.add_child(ammo_button)
+    var invincible_button = Button.new()
+    invincible_button.text = "切换无敌模式"
+    invincible_button.pressed.connect(_gm_toggle_invincible)
+    layout.add_child(invincible_button)
+    var clear_button = Button.new()
+    clear_button.text = "清除全部敌人"
+    clear_button.pressed.connect(_gm_clear_enemies)
+    layout.add_child(clear_button)
+    var extract_button = Button.new()
+    extract_button.text = "传送到撤离点"
+    extract_button.pressed.connect(_gm_teleport_extract)
+    layout.add_child(extract_button)
+    var win_button = Button.new()
+    win_button.text = "完成当前任务"
+    win_button.pressed.connect(_gm_complete_objective)
+    layout.add_child(win_button)
+
+func _gm_toggle_invincible():
+    if is_instance_valid(player):
+        player.gm_invincible = not player.gm_invincible
+        status_label.text = "GM：无敌模式 " + ("已开启" if player.gm_invincible else "已关闭")
+
+func _gm_clear_enemies():
+    for foe in enemies:
+        if is_instance_valid(foe):
+            foe.queue_free()
+    enemies.clear()
+    status_label.text = "GM：当前区域敌人已清除"
+
+func _gm_teleport_extract():
+    if is_instance_valid(player):
+        player.global_position = Vector3(0, 1.2, 34)
+        status_label.text = "GM：已传送到撤离点"
+
+func _gm_complete_objective():
+    if mode == "battle":
+        capture_progress = 100.0
+        battle_won = true
+    else:
+        loot = maxi(loot, 100000)
+        if is_instance_valid(player):
+            player.global_position = Vector3(0, 1.2, 34)
+        status_label.text = "GM：撤离任务已完成，物资 $%d" % loot
 
 func _toggle_gm_panel():
     if is_instance_valid(gm_panel):
