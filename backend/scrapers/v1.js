@@ -95,7 +95,7 @@ async function handleV1(req, res) {
   let messagesToSend = Array.isArray(messages) ? [...messages] : [];
   messagesToSend = trimConversationHistory(messagesToSend);
 
-  if (msgStr && typeof msgStr === 'string') {
+  if (msgStr && typeof msgStr === 'string' && messagesToSend[messagesToSend.length - 1]?.content !== msgStr) {
     messagesToSend.push({
       role: 'user',
       content: msgStr
