@@ -15,7 +15,8 @@ async function handleV3(req, res) {
 
   if (Array.isArray(messages) && messages.length > 0) {
     messagesToSend = [...messages];
-  } else if (msgStr && typeof msgStr === 'string') {
+  }
+  if (msgStr && typeof msgStr === 'string' && messagesToSend[messagesToSend.length - 1]?.content !== msgStr) {
     messagesToSend = [
       {
         role: 'user',
