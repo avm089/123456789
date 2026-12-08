@@ -21,10 +21,9 @@ router.post('/', async (req, res) => {
 
   // Prepare messages array
   let messagesToSend = Array.isArray(messages) ? [...messages] : [];
-  messagesToSend.push({
-    role: "user",
-    content: userMessage
-  });
+  if (messagesToSend[messagesToSend.length - 1]?.content !== userMessage) {
+    messagesToSend.push({ role: "user", content: userMessage });
+  }
 
   const body = {
     messages: messagesToSend,
