@@ -36,7 +36,7 @@ async function handleV10(req, res) {
     });
   }
 
-  if (msgStr && typeof msgStr === 'string') {
+  if (msgStr && typeof msgStr === 'string' && messagesToSend[messagesToSend.length - 1]?.parts?.[0]?.text !== msgStr && messagesToSend[messagesToSend.length - 1]?.content !== msgStr) {
     messagesToSend.push({
       id: generateRandomId(16),
       role: 'user',
