@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>GPT AI</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10131b;color:#edf1fa;font:15px system-ui;padding:16px}.top{font-size:22px;font-weight:700;margin:8px 0 16px}.panel{background:#1a2030;border:1px solid #30394d;border-radius:14px;padding:12px;margin-bottom:12px}label{display:block;color:#aebbd0;font-size:12px;margin:8px 0 5px}input,select,textarea,button{width:100%;border:1px solid #39445c;border-radius:10px;background:#111827;color:#fff;padding:12px;font-size:15px}textarea{height:100px;resize:vertical}button{background:#4268db;border:0;font-weight:700;margin-top:10px}.hint{font-size:12px;color:#9ba8bd;line-height:1.5}.messages{min-height:220px;max-height:45vh;overflow:auto}.msg{white-space:pre-wrap;padding:11px;border-radius:10px;margin:8px 0;line-height:1.5}.user{background:#263b67}.bot{background:#252d3d}.status{color:#a9b7cd;font-size:12px;margin-top:8px}
+</style></head><body>
+<div class="top">GPT AI · 15 接口客户端</div>
+<div class="panel"><label>后端地址（部署 GPT-AI 后端后填写）</label><input id="base" placeholder="https://你的后端域名"/><div class="hint">填写已部署的 GPT-AI 服务根地址，不要添加 /chat/vN。地址仅保存在本机。</div><label>选择接口</label><select id="api"></select></div>
+<div class="panel"><div id="messages" class="messages"><div class="hint">选择接口并发送消息。部分上游服务可能需要 API Key，或因服务下线、限流而不可用。</div></div><div id="status" class="status">等待配置后端地址</div><textarea id="prompt" placeholder="输入你想问的问题…"></textarea><button id="send">发送消息</button><button id="clear" style="background:#39445c">清空对话</button></div>
+<script>
+const $=id=>document.getElementById(id);const history=[];
+for(let i=1;i<=15;i++){const o=document.createElement('option');o.value=i;o.textContent='接口 '+i+'（/chat/v'+i+'）';$('api').appendChild(o)}
+$('base').value=localStorage.getItem('gptai_base')||'';$('api').value=localStorage.getItem('gptai_api')||'1';
+$('base').addEventListener('change',()=>localStorage.setItem('gptai_base',$('base').value.trim().replace(/\\/$/,'')));
+$('api').addEventListener('change',()=>localStorage.setItem('gptai_api',$('api').value));
+function add(text,who){const d=document.createElement('div');d.className='msg '+who;d.textContent=text;$('messages').appendChild(d);$('messages').scrollTop=$('messages').scrollHeight}
+$('clear').onclick=()=>{history.length=0;$('messages').innerHTML='';$('status').textContent='对话已清空'};
+$('send').onclick=async()=>{const base=$('base').value.trim().replace(/\\/$/,''),msg=$('prompt').value.trim(),n=$('api').value;if(!base){$('status').textContent='请先填写后端地址';return}if(!msg)return;
+add(msg,'user');$('prompt').value='';$('send').disabled=true;$('status').textContent='正在请求接口 '+n+'…';
+try{const messages=[...history,{role:'user',content:msg}];const res=await fetch(base+'/chat/v'+n,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({userMessage:msg,messages})});const data=await res.json();if(!res.ok)throw new Error(data.details||data.error||('HTTP '+res.status));const answer=typeof data.reply==='string'?data.reply:JSON.stringify(data.reply??data);add(answer,'bot');history.push({role:'user',content:msg},{role:'assistant',content:answer});if(history.length>20)history.splice(0,history.length-20);$('status').textContent='接口 '+n+' 请求完成';}
+catch(e){add('请求失败：'+e.message,'bot');$('status').textContent='接口 '+n+' 调用失败'}finally{$('send').disabled=false}};
+</script></body></html>
