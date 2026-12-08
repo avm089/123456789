@@ -17,12 +17,10 @@ async function handleV3(req, res) {
     messagesToSend = [...messages];
   }
   if (msgStr && typeof msgStr === 'string' && messagesToSend[messagesToSend.length - 1]?.content !== msgStr) {
-    messagesToSend = [
-      {
-        role: 'user',
-        content: msgStr
-      }
-    ];
+    messagesToSend.push({
+      role: 'user',
+      content: msgStr
+    });
   }
 
   messagesToSend = trimConversationHistory(messagesToSend);
