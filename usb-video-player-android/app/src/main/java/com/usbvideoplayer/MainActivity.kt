@@ -49,14 +49,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
-private data class VideoEntry(val name: String, val uri: Uri, val size: Long, val folder: String, val mime: String?)
+private data class VideoEntry(val name: String, val uri: Uri, val size: Long, val folder: String, val mime: String?, val durationMs: Long)
 private data class FolderEntry(val name: String, val videos: List<VideoEntry>) { val size get() = videos.sumOf { it.size } }
 
 class MainActivity : ComponentActivity() {
     private val chooseUsb = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-            setContent { UsbApp(uri) }
+            setContent { UsbApp(uri, onChoose = { chooseUsb.launch(null) }) }
         }
     }
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -140,7 +140,7 @@ private fun UsbApp(initialUri: Uri?, onChoose: () -> Unit = {}) {
                                         Column(Modifier.weight(1f)) {
                                             Text(video.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                             Spacer(Modifier.height(5.dp))
-                                            Text(formatSize(video.size), fontSize = 12.sp, color = Color.Gray)
+                                            Text("${formatDuration(video.durationMs)}  ·  ${formatSize(video.size)}", fontSize = 12.sp, color = Color.Gray)
                                             Text(video.folder, fontSize = 11.sp, color = Color.Gray, maxLines = 1)
                                         }
                                     }
@@ -186,7 +186,7 @@ private fun scanUsb(context: android.content.Context, uri: Uri): List<FolderEntr
         dir.listFiles().forEach { file ->
             if (file.isDirectory) walk(file, if (path.isEmpty()) file.name ?: "文件夹" else "$path/${file.name}", depth + 1)
             else if (file.isFile && isVideo(file.name, file.type)) {
-                val v = VideoEntry(file.name ?: "未命名视频", file.uri, file.length(), path.ifEmpty { "U盘根目录" }, file.type)
+                val duration = try { MediaMetadataRetriever().run { try { setDataSource(context, file.uri); extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L } finally { release() } } } catch (_: Exception) { 0L }\n                val v = VideoEntry(file.name ?: "未命名视频", file.uri, file.length(), path.ifEmpty { "U盘根目录" }, file.type, duration)
                 if (path.isEmpty()) rootVideos.add(v)
                 else {
                     val top = path.substringBefore("/")
@@ -205,7 +205,7 @@ private fun isVideo(name: String?, mime: String?): Boolean {
     if (mime?.startsWith("video/") == true) return true
     return listOf(".mp4", ".mkv", ".mov", ".avi", ".wmv", ".flv", ".webm", ".m4v", ".3gp", ".ts").any { name?.lowercase(Locale.ROOT)?.endsWith(it) == true }
 }
-private fun formatSize(bytes: Long): String = when {
+private fun formatDuration(ms: Long): String { val total = ms / 1000; return String.format(Locale.getDefault(), "%02d:%02d", total / 60, total % 60) }\nprivate fun formatSize(bytes: Long): String = when {
     bytes >= 1024L*1024*1024 -> String.format(Locale.getDefault(), "%.2fGB", bytes / (1024.0*1024*1024))
     bytes >= 1024L*1024 -> String.format(Locale.getDefault(), "%.1fMB", bytes / (1024.0*1024))
     else -> "${bytes / 1024}KB"
