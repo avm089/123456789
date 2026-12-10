@@ -1,0 +1,198 @@
+package com.usbvideoplayer
+
+import android.net.Uri
+import android.os.Bundle
+import android.provider.DocumentsContract
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Usb
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.documentfile.provider.DocumentFile
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Locale
+
+private data class VideoEntry(val name: String, val uri: Uri, val size: Long, val folder: String, val mime: String?)
+private data class FolderEntry(val name: String, val videos: List<VideoEntry>) { val size get() = videos.sumOf { it.size } }
+
+class MainActivity : ComponentActivity() {
+    private val chooseUsb = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            setContent { UsbApp(uri) }
+        }
+    }
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val saved = getSharedPreferences("usb", MODE_PRIVATE).getString("tree", null)?.let(Uri::parse)
+        setContent { UsbApp(saved, onChoose = { chooseUsb.launch(null) }) }
+    }
+}
+
+@Composable
+private fun UsbApp(initialUri: Uri?, onChoose: () -> Unit = {}) {
+    val context = LocalContext.current
+    val prefs = context.getSharedPreferences("usb", android.content.Context.MODE_PRIVATE)
+    var treeUri by remember { mutableStateOf(initialUri ?: prefs.getString("tree", null)?.let(Uri::parse)) }
+    var folders by remember { mutableStateOf<List<FolderEntry>>(emptyList()) }
+    var currentFolder by remember { mutableStateOf<FolderEntry?>(null) }
+    var playing by remember { mutableStateOf<VideoEntry?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun scan(uri: Uri) {
+        loading = true
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { scanUsb(context, uri) }
+            folders = result
+            loading = false
+        }
+    }
+    LaunchedEffect(treeUri) {
+        treeUri?.let { prefs.edit().putString("tree", it.toString()).apply(); scan(it) }
+    }
+    BackHandler(playing != null || currentFolder != null) {
+        if (playing != null) playing = null else currentFolder = null
+    }
+    MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF315EDE), background = Color(0xFFF6F7F9), surface = Color.White)) {
+        Surface(Modifier.fillMaxSize(), color = Color(0xFFF6F7F9)) {
+            when {
+                playing != null -> VideoPlayerScreen(playing!!, onBack = { playing = null })
+                else -> Column(Modifier.fillMaxSize()) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (currentFolder != null) IconButton(onClick = { currentFolder = null }) { Icon(Icons.Default.ArrowBack, "返回") }
+                        Column(Modifier.weight(1f)) {
+                            Text(if (currentFolder == null) "本地视频" else currentFolder!!.name, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color(0xFF17191D))
+                            Text(if (treeUri == null) "连接 U 盘后读取视频" else "${formatSize(folders.sumOf { it.size })}  共${folders.sumOf { it.videos.size)}个视频", color = Color.Gray, fontSize = 13.sp)
+                        }
+                        TextButton(onClick = onChoose) { Icon(Icons.Default.Usb, null); Spacer(Modifier.width(5.dp)); Text("选择U盘") }
+                    }
+                    if (treeUri == null) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(Icons.Default.Usb, null, Modifier.size(64.dp), tint = Color(0xFF8B98AA))
+                                Spacer(Modifier.height(12.dp))
+                                Text("请先连接 U 盘", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                                Text("点击下方按钮授权读取 U 盘视频", color = Color.Gray, fontSize = 13.sp)
+                                Spacer(Modifier.height(18.dp))
+                                Button(onClick = onChoose) { Text("读取U盘") }
+                            }
+                        }
+                    } else if (loading) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    } else {
+                        val visible = currentFolder?.videos ?: folders.flatMap { it.videos }
+                        if (currentFolder == null) {
+                            if (folders.isEmpty()) EmptyState("U盘中没有找到视频")
+                            else LazyVerticalGrid(columns = GridCells.Fixed(3), contentPadding = PaddingValues(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                                items(folders) { folder ->
+                                    Column(Modifier.clickable { currentFolder = folder }) {
+                                        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(14.dp)).background(Color(0xFFE2E8F4)), contentAlignment = Alignment.Center) {
+                                            Icon(Icons.Default.Folder, null, Modifier.size(58.dp), tint = Color(0xFF5274B8))
+                                            Text("共${folder.videos.size}个", Modifier.align(Alignment.BottomEnd).padding(6.dp).background(Color(0x99000000), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 3.dp), color = Color.White, fontSize = 10.sp)
+                                        }
+                                        Text(folder.name, Modifier.padding(top = 7.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium, fontSize = 13.sp)
+                                    }
+                                }
+                            }
+                        } else {
+                            LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(visible) { video ->
+                                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White).clickable { playing = video }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Box(Modifier.size(112.dp, 78.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFFDFE4EC)), contentAlignment = Alignment.Center) { Icon(Icons.Default.Movie, null, Modifier.size(34.dp), tint = Color(0xFF75839A)) }
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(video.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            Spacer(Modifier.height(5.dp))
+                                            Text(formatSize(video.size), fontSize = 12.sp, color = Color.Gray)
+                                            Text(video.folder, fontSize = 11.sp, color = Color.Gray, maxLines = 1)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable private fun EmptyState(message: String) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(message, color = Color.Gray) } }
+
+private fun scanUsb(context: android.content.Context, uri: Uri): List<FolderEntry> {
+    val root = DocumentFile.fromTreeUri(context, uri) ?: return emptyList()
+    val result = mutableListOf<FolderEntry>()
+    val rootVideos = mutableListOf<VideoEntry>()
+    fun walk(dir: DocumentFile, path: String, depth: Int) {
+        if (depth > 12) return
+        dir.listFiles().forEach { file ->
+            if (file.isDirectory) walk(file, if (path.isEmpty()) file.name ?: "文件夹" else "$path/${file.name}", depth + 1)
+            else if (file.isFile && isVideo(file.name, file.type)) {
+                val v = VideoEntry(file.name ?: "未命名视频", file.uri, file.length(), path.ifEmpty { "U盘根目录" }, file.type)
+                if (path.isEmpty()) rootVideos.add(v)
+                else {
+                    val top = path.substringBefore("/")
+                    val existing = result.indexOfFirst { it.name == top }
+                    if (existing >= 0) result[existing] = result[existing].copy(videos = result[existing].videos + v)
+                    else result.add(FolderEntry(top, listOf(v)))
+                }
+            }
+        }
+    }
+    walk(root, "", 0)
+    if (rootVideos.isNotEmpty()) result.add(0, FolderEntry("U盘根目录", rootVideos))
+    return result.sortedBy { it.name.lowercase(Locale.getDefault()) }
+}
+private fun isVideo(name: String?, mime: String?): Boolean {
+    if (mime?.startsWith("video/") == true) return true
+    return listOf(".mp4", ".mkv", ".mov", ".avi", ".wmv", ".flv", ".webm", ".m4v", ".3gp", ".ts").any { name?.lowercase(Locale.ROOT)?.endsWith(it) == true }
+}
+private fun formatSize(bytes: Long): String = when {
+    bytes >= 1024L*1024*1024 -> String.format(Locale.getDefault(), "%.2fGB", bytes / (1024.0*1024*1024))
+    bytes >= 1024L*1024 -> String.format(Locale.getDefault(), "%.1fMB", bytes / (1024.0*1024))
+    else -> "${bytes / 1024}KB"
+}
+
+@Composable
+private fun VideoPlayerScreen(video: VideoEntry, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val player = remember(video.uri) { ExoPlayer.Builder(context).build().apply { setMediaItem(MediaItem.fromUri(video.uri)); prepare(); playWhenReady = true } }
+    DisposableEffect(player) { onDispose { player.release() } }
+    Column(Modifier.fillMaxSize().background(Color.Black)) {
+        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "返回", tint = Color.White) }
+            Text(video.name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        AndroidView(factory = { ctx -> PlayerView(ctx).apply { this.player = player; useController = true } }, modifier = Modifier.fillMaxWidth().weight(1f))
+    }
+}
