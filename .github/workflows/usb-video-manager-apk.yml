@@ -1,0 +1,46 @@
+name: USB Video Manager Android APK
+
+on:
+  push:
+    branches:
+      - usb-video-manager-v4
+    paths:
+      - "usb-video-manager/**"
+      - ".github/workflows/usb-video-manager-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Extract Android project
+        run: |
+          mkdir -p usbvm
+          tar -xzf usb-video-manager/UsbVideoManager-Android-V4.tar.gz -C .
+
+      - name: Build debug APK
+        run: gradle -p usbvm :app:assembleDebug --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: UsbVideoManager-debug-apk
+          path: usbvm/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
