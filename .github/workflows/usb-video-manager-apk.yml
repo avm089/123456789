@@ -35,6 +35,29 @@ jobs:
           mkdir -p usbvm
           tar -xzf usb-video-manager/UsbVideoManager-Android-V4.tar.gz -C .
 
+      - name: Align Java and Kotlin JVM targets
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("usbvm/app/build.gradle.kts")
+          s = p.read_text()
+          marker = '    targetSdk = 35\n'
+          addition = '''    targetSdk = 35
+          compileOptions {
+              sourceCompatibility = JavaVersion.VERSION_17
+              targetCompatibility = JavaVersion.VERSION_17
+          }
+          kotlinOptions {
+              jvmTarget = "17"
+          }
+          '''
+          if 'jvmTarget = "17"' not in s:
+              if marker not in s:
+                  raise SystemExit("Could not find targetSdk marker in app/build.gradle.kts")
+              s = s.replace(marker, addition, 1)
+              p.write_text(s)
+          PY
+
       - name: Build debug APK
         run: gradle -p usbvm :app:assembleDebug --no-daemon
 
