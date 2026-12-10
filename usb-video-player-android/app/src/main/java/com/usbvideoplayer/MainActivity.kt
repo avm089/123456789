@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.os.Build
 import android.util.Size
@@ -52,7 +53,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
-private data class VideoEntry(val name: String, val uri: Uri, val size: Long, val folder: String, val mime: String?, val durationMs: Long)
+private data class VideoEntry(val name: String, val uri: Uri, val size: Long, val folder: String, val mime: String?, val durationMs: Long, val isImage: Boolean = false)
 private data class FolderEntry(val name: String, val videos: List<VideoEntry>) { val size get() = videos.sumOf { it.size } }
 
 class MainActivity : ComponentActivity() {
@@ -79,6 +80,7 @@ private fun UsbApp(initialUri: Uri?, onChoose: () -> Unit = {}) {
     var folders by remember { mutableStateOf<List<FolderEntry>>(emptyList()) }
     var currentFolder by remember { mutableStateOf<FolderEntry?>(null) }
     var playing by remember { mutableStateOf<VideoEntry?>(null) }
+    var viewingImage by remember { mutableStateOf<VideoEntry?>(null) }
     var loading by remember { mutableStateOf(false) }
     var usbReady by remember { mutableStateOf(treeUri != null) }
     val scope = rememberCoroutineScope()
@@ -132,13 +134,14 @@ private fun UsbApp(initialUri: Uri?, onChoose: () -> Unit = {}) {
         else context.registerReceiver(receiver, filter)
         onDispose { try { context.unregisterReceiver(receiver) } catch (_: Exception) {} }
     }
-    BackHandler(playing != null || currentFolder != null) {
-        if (playing != null) playing = null else currentFolder = null
+    BackHandler(playing != null || viewingImage != null || currentFolder != null) {
+        if (playing != null) playing = null else if (viewingImage != null) viewingImage = null else currentFolder = null
     }
     MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF315EDE), background = Color(0xFFF6F7F9), surface = Color.White)) {
         Surface(Modifier.fillMaxSize(), color = Color(0xFFF6F7F9)) {
             when {
                 playing != null -> VideoPlayerScreen(playing!!, onBack = { playing = null })
+                viewingImage != null -> ImageViewerScreen(viewingImage!!, onBack = { viewingImage = null })
                 else -> Column(Modifier.fillMaxSize()) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (currentFolder != null) IconButton(onClick = { currentFolder = null }) { Icon(Icons.Default.ArrowBack, "返回") }
@@ -169,7 +172,7 @@ private fun UsbApp(initialUri: Uri?, onChoose: () -> Unit = {}) {
                                 items(folders) { folder ->
                                     Column(Modifier.clickable { currentFolder = folder }) {
                                         Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(14.dp)).background(Color(0xFFE2E8F4)), contentAlignment = Alignment.Center) {
-                                            if (folder.videos.isNotEmpty()) VideoThumb(folder.videos.first(), Modifier.fillMaxSize()) else Icon(Icons.Default.Folder, null, Modifier.size(58.dp), tint = Color(0xFF5274B8))
+                                            if (folder.videos.isNotEmpty()) MediaThumb(folder.videos.first(), Modifier.fillMaxSize()) else Icon(Icons.Default.Folder, null, Modifier.size(58.dp), tint = Color(0xFF5274B8))
                                             Text("共${folder.videos.size}个", Modifier.align(Alignment.BottomEnd).padding(6.dp).background(Color(0x99000000), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 3.dp), color = Color.White, fontSize = 10.sp)
                                         }
                                         Text(folder.name, Modifier.padding(top = 7.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium, fontSize = 13.sp)
@@ -179,13 +182,13 @@ private fun UsbApp(initialUri: Uri?, onChoose: () -> Unit = {}) {
                         } else {
                             LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 items(visible) { video ->
-                                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White).clickable { playing = video }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        VideoThumb(video, Modifier.size(112.dp, 78.dp).clip(RoundedCornerShape(9.dp)))
+                                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White).clickable { if (video.isImage) viewingImage = video else playing = video }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        MediaThumb(video, Modifier.size(112.dp, 78.dp).clip(RoundedCornerShape(9.dp)))
                                         Spacer(Modifier.width(12.dp))
                                         Column(Modifier.weight(1f)) {
                                             Text(video.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                             Spacer(Modifier.height(5.dp))
-                                            Text("${formatDuration(video.durationMs)}  ·  ${formatSize(video.size)}", fontSize = 12.sp, color = Color.Gray)
+                                            Text("${if (video.isImage) "图片" else formatDuration(video.durationMs)}  ·  ${formatSize(video.size)}", fontSize = 12.sp, color = Color.Gray)
                                             Text(video.folder, fontSize = 11.sp, color = Color.Gray, maxLines = 1)
                                         }
                                     }
@@ -200,26 +203,27 @@ private fun UsbApp(initialUri: Uri?, onChoose: () -> Unit = {}) {
 }
 
 @Composable
-private fun VideoThumb(video: VideoEntry, modifier: Modifier = Modifier) {
+private fun MediaThumb(video: VideoEntry, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var bitmap by remember(video.uri) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(video.uri) {
         bitmap = withContext(Dispatchers.IO) {
-            // Some USB SAF providers do not implement loadThumbnail. Try it first,
-            // then fall back to decoding a frame directly from the content URI.
-            val providerThumbnail = if (Build.VERSION.SDK_INT >= 29) {
-                runCatching { context.contentResolver.loadThumbnail(video.uri, Size(480, 320), null) }.getOrNull()
-            } else null
-            providerThumbnail ?: runCatching {
-                MediaMetadataRetriever().run {
-                    try {
-                        setDataSource(context, video.uri)
-                        getFrameAtTime(1_000_000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                    } finally {
-                        release()
+            if (video.isImage) {
+                runCatching {
+                    val options = BitmapFactory.Options().apply { inSampleSize = 4 }
+                    context.contentResolver.openInputStream(video.uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+                }.getOrNull()
+            } else {
+                val providerThumbnail = if (Build.VERSION.SDK_INT >= 29) {
+                    runCatching { context.contentResolver.loadThumbnail(video.uri, Size(480, 320), null) }.getOrNull()
+                } else null
+                providerThumbnail ?: runCatching {
+                    MediaMetadataRetriever().run {
+                        try { setDataSource(context, video.uri); getFrameAtTime(1_000_000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) }
+                        finally { release() }
                     }
-                }
-            }.getOrNull()
+                }.getOrNull()
+            }
         }
     }
     Box(modifier.background(Color(0xFFE1E6EF)), contentAlignment = Alignment.Center) {
@@ -228,6 +232,33 @@ private fun VideoThumb(video: VideoEntry, modifier: Modifier = Modifier) {
     }
 }
 
+@Composable
+private fun ImageViewerScreen(file: VideoEntry, onBack: () -> Unit) {
+    val context = LocalContext.current
+    var bitmap by remember(file.uri) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(file.uri) {
+        bitmap = withContext(Dispatchers.IO) {
+            runCatching {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                context.contentResolver.openInputStream(file.uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                var sample = 1
+                while (bounds.outWidth / sample > 2400 || bounds.outHeight / sample > 2400) sample *= 2
+                val options = BitmapFactory.Options().apply { inSampleSize = sample }
+                context.contentResolver.openInputStream(file.uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+            }.getOrNull()
+        }
+    }
+    Column(Modifier.fillMaxSize().background(Color.Black)) {
+        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "返回", tint = Color.White) }
+            Text(file.name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            if (bitmap != null) Image(bitmap!!.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            else CircularProgressIndicator(color = Color.White)
+        }
+    }
+}
 @Composable private fun EmptyState(message: String) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(message, color = Color.Gray) } }
 
 private fun scanUsb(context: android.content.Context, uri: Uri): List<FolderEntry> {
@@ -238,9 +269,9 @@ private fun scanUsb(context: android.content.Context, uri: Uri): List<FolderEntr
         if (depth > 12) return
         dir.listFiles().forEach { file ->
             if (file.isDirectory) walk(file, if (path.isEmpty()) file.name ?: "文件夹" else "$path/${file.name}", depth + 1)
-            else if (file.isFile && isVideo(file.name, file.type)) {
-                // Avoid opening every video during discovery; read duration on demand.
-                val v = VideoEntry(file.name ?: "未命名视频", file.uri, file.length(), path.ifEmpty { "U盘根目录" }, file.type, 0L)
+            else if (file.isFile && (isVideo(file.name, file.type) || isImage(file.name, file.type))) {
+                val image = isImage(file.name, file.type)
+                val v = VideoEntry(file.name ?: "未命名文件", file.uri, file.length(), path.ifEmpty { "U盘根目录" }, file.type, 0L, image)
                 if (path.isEmpty()) rootVideos.add(v)
                 else {
                     val top = path.substringBefore("/")
@@ -258,6 +289,10 @@ private fun scanUsb(context: android.content.Context, uri: Uri): List<FolderEntr
 private fun isVideo(name: String?, mime: String?): Boolean {
     if (mime?.startsWith("video/") == true) return true
     return listOf(".mp4", ".mkv", ".mov", ".avi", ".wmv", ".flv", ".webm", ".m4v", ".3gp", ".ts").any { name?.lowercase(Locale.ROOT)?.endsWith(it) == true }
+}
+private fun isImage(name: String?, mime: String?): Boolean {
+    if (mime?.startsWith("image/") == true) return true
+    return listOf(".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".heic", ".heif").any { name?.lowercase(Locale.ROOT)?.endsWith(it) == true }
 }
 private fun formatDuration(ms: Long): String { val total = ms / 1000; return String.format(Locale.getDefault(), "%02d:%02d", total / 60, total % 60) }
 private fun formatSize(bytes: Long): String = when {
