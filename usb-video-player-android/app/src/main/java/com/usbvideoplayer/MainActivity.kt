@@ -205,13 +205,21 @@ private fun VideoThumb(video: VideoEntry, modifier: Modifier = Modifier) {
     var bitmap by remember(video.uri) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(video.uri) {
         bitmap = withContext(Dispatchers.IO) {
-            try {
-                if (Build.VERSION.SDK_INT >= 29) context.contentResolver.loadThumbnail(video.uri, Size(360, 240), null)
-                else MediaMetadataRetriever().run {
-                    try { setDataSource(context, video.uri); getFrameAtTime(1_000_000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) }
-                    finally { release() }
+            // Some USB SAF providers do not implement loadThumbnail. Try it first,
+            // then fall back to decoding a frame directly from the content URI.
+            val providerThumbnail = if (Build.VERSION.SDK_INT >= 29) {
+                runCatching { context.contentResolver.loadThumbnail(video.uri, Size(480, 320), null) }.getOrNull()
+            } else null
+            providerThumbnail ?: runCatching {
+                MediaMetadataRetriever().run {
+                    try {
+                        setDataSource(context, video.uri)
+                        getFrameAtTime(1_000_000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    } finally {
+                        release()
+                    }
                 }
-            } catch (_: Exception) { null }
+            }.getOrNull()
         }
     }
     Box(modifier.background(Color(0xFFE1E6EF)), contentAlignment = Alignment.Center) {
