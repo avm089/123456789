@@ -2,6 +2,9 @@ package com.usbvideoplayer
 
 import android.net.Uri
 import android.os.Bundle
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.os.Build
@@ -77,6 +80,7 @@ private fun UsbApp(initialUri: Uri?, onChoose: () -> Unit = {}) {
     var currentFolder by remember { mutableStateOf<FolderEntry?>(null) }
     var playing by remember { mutableStateOf<VideoEntry?>(null) }
     var loading by remember { mutableStateOf(false) }
+    var usbReady by remember { mutableStateOf(treeUri != null) }
     val scope = rememberCoroutineScope()
     fun scan(uri: Uri) {
         loading = true
@@ -87,7 +91,46 @@ private fun UsbApp(initialUri: Uri?, onChoose: () -> Unit = {}) {
         }
     }
     LaunchedEffect(treeUri) {
-        treeUri?.let { prefs.edit().putString("tree", it.toString()).apply(); scan(it) }
+        treeUri?.let {
+            prefs.edit().putString("tree", it.toString()).apply()
+            usbReady = true
+            scan(it)
+        } ?: run { usbReady = false }
+    }
+    DisposableEffect(treeUri) {
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_MEDIA_MOUNTED)
+            addAction(Intent.ACTION_MEDIA_UNMOUNTED)
+            addAction(Intent.ACTION_MEDIA_EJECT)
+            addAction(Intent.ACTION_MEDIA_REMOVED)
+            addAction(Intent.ACTION_MEDIA_BAD_REMOVAL)
+            addDataScheme("file")
+        }
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: android.content.Context?, intent: Intent?) {
+                when (intent?.action) {
+                    Intent.ACTION_MEDIA_MOUNTED -> {
+                        val saved = prefs.getString("tree", null)?.let(Uri::parse)
+                        if (saved != null) {
+                            treeUri = saved
+                            usbReady = true
+                            scan(saved)
+                        }
+                    }
+                    Intent.ACTION_MEDIA_EJECT, Intent.ACTION_MEDIA_UNMOUNTED,
+                    Intent.ACTION_MEDIA_REMOVED, Intent.ACTION_MEDIA_BAD_REMOVAL -> {
+                        usbReady = false
+                        loading = false
+                        playing = null
+                        currentFolder = null
+                        folders = emptyList()
+                    }
+                }
+            }
+        }
+        if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(receiver, filter, android.content.Context.RECEIVER_NOT_EXPORTED)
+        else context.registerReceiver(receiver, filter)
+        onDispose { try { context.unregisterReceiver(receiver) } catch (_: Exception) {} }
     }
     BackHandler(playing != null || currentFolder != null) {
         if (playing != null) playing = null else currentFolder = null
@@ -105,7 +148,7 @@ private fun UsbApp(initialUri: Uri?, onChoose: () -> Unit = {}) {
                         }
                         TextButton(onClick = onChoose) { Icon(Icons.Default.Usb, null); Spacer(Modifier.width(5.dp)); Text("选择U盘") }
                     }
-                    if (treeUri == null) {
+                    if (treeUri == null || !usbReady) {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Icon(Icons.Default.Usb, null, Modifier.size(64.dp), tint = Color(0xFF8B98AA))
@@ -188,8 +231,8 @@ private fun scanUsb(context: android.content.Context, uri: Uri): List<FolderEntr
         dir.listFiles().forEach { file ->
             if (file.isDirectory) walk(file, if (path.isEmpty()) file.name ?: "文件夹" else "$path/${file.name}", depth + 1)
             else if (file.isFile && isVideo(file.name, file.type)) {
-                val duration = try { MediaMetadataRetriever().run { try { setDataSource(context, file.uri); extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L } finally { release() } } } catch (_: Exception) { 0L }
-                val v = VideoEntry(file.name ?: "未命名视频", file.uri, file.length(), path.ifEmpty { "U盘根目录" }, file.type, duration)
+                // Avoid opening every video during discovery; read duration on demand.
+                val v = VideoEntry(file.name ?: "未命名视频", file.uri, file.length(), path.ifEmpty { "U盘根目录" }, file.type, 0L)
                 if (path.isEmpty()) rootVideos.add(v)
                 else {
                     val top = path.substringBefore("/")
