@@ -2,6 +2,13 @@ package com.usbvideoplayer
 
 import android.net.Uri
 import android.os.Bundle
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
+import android.os.Build
+import android.util.Size
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import android.provider.DocumentsContract
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -92,7 +99,7 @@ private fun UsbApp(initialUri: Uri?, onChoose: () -> Unit = {}) {
                         if (currentFolder != null) IconButton(onClick = { currentFolder = null }) { Icon(Icons.Default.ArrowBack, "返回") }
                         Column(Modifier.weight(1f)) {
                             Text(if (currentFolder == null) "本地视频" else currentFolder!!.name, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color(0xFF17191D))
-                            Text(if (treeUri == null) "连接 U 盘后读取视频" else "${formatSize(folders.sumOf { it.size })}  共${folders.sumOf { it.videos.size)}个视频", color = Color.Gray, fontSize = 13.sp)
+                            Text(if (treeUri == null) "连接 U 盘后读取视频" else "${formatSize(folders.sumOf { it.size })}  共${folders.sumOf { it.videos.size }}个视频", color = Color.Gray, fontSize = 13.sp)
                         }
                         TextButton(onClick = onChoose) { Icon(Icons.Default.Usb, null); Spacer(Modifier.width(5.dp)); Text("选择U盘") }
                     }
@@ -117,7 +124,7 @@ private fun UsbApp(initialUri: Uri?, onChoose: () -> Unit = {}) {
                                 items(folders) { folder ->
                                     Column(Modifier.clickable { currentFolder = folder }) {
                                         Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(14.dp)).background(Color(0xFFE2E8F4)), contentAlignment = Alignment.Center) {
-                                            Icon(Icons.Default.Folder, null, Modifier.size(58.dp), tint = Color(0xFF5274B8))
+                                            if (folder.videos.isNotEmpty()) VideoThumb(folder.videos.first(), Modifier.fillMaxSize()) else Icon(Icons.Default.Folder, null, Modifier.size(58.dp), tint = Color(0xFF5274B8))
                                             Text("共${folder.videos.size}个", Modifier.align(Alignment.BottomEnd).padding(6.dp).background(Color(0x99000000), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 3.dp), color = Color.White, fontSize = 10.sp)
                                         }
                                         Text(folder.name, Modifier.padding(top = 7.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium, fontSize = 13.sp)
@@ -128,7 +135,7 @@ private fun UsbApp(initialUri: Uri?, onChoose: () -> Unit = {}) {
                             LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 items(visible) { video ->
                                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White).clickable { playing = video }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Box(Modifier.size(112.dp, 78.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFFDFE4EC)), contentAlignment = Alignment.Center) { Icon(Icons.Default.Movie, null, Modifier.size(34.dp), tint = Color(0xFF75839A)) }
+                                        VideoThumb(video, Modifier.size(112.dp, 78.dp).clip(RoundedCornerShape(9.dp)))
                                         Spacer(Modifier.width(12.dp))
                                         Column(Modifier.weight(1f)) {
                                             Text(video.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -144,6 +151,27 @@ private fun UsbApp(initialUri: Uri?, onChoose: () -> Unit = {}) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun VideoThumb(video: VideoEntry, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    var bitmap by remember(video.uri) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(video.uri) {
+        bitmap = withContext(Dispatchers.IO) {
+            try {
+                if (Build.VERSION.SDK_INT >= 29) context.contentResolver.loadThumbnail(video.uri, Size(360, 240), null)
+                else MediaMetadataRetriever().run {
+                    try { setDataSource(context, video.uri); getFrameAtTime(1_000_000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) }
+                    finally { release() }
+                }
+            } catch (_: Exception) { null }
+        }
+    }
+    Box(modifier.background(Color(0xFFE1E6EF)), contentAlignment = Alignment.Center) {
+        if (bitmap != null) Image(bitmap!!.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        else Icon(Icons.Default.Movie, null, Modifier.size(34.dp), tint = Color(0xFF75839A))
     }
 }
 
