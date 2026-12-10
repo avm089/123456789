@@ -188,7 +188,8 @@ private fun scanUsb(context: android.content.Context, uri: Uri): List<FolderEntr
         dir.listFiles().forEach { file ->
             if (file.isDirectory) walk(file, if (path.isEmpty()) file.name ?: "文件夹" else "$path/${file.name}", depth + 1)
             else if (file.isFile && isVideo(file.name, file.type)) {
-                val duration = try { MediaMetadataRetriever().run { try { setDataSource(context, file.uri); extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L } finally { release() } } } catch (_: Exception) { 0L }\n                val v = VideoEntry(file.name ?: "未命名视频", file.uri, file.length(), path.ifEmpty { "U盘根目录" }, file.type, duration)
+                val duration = try { MediaMetadataRetriever().run { try { setDataSource(context, file.uri); extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L } finally { release() } } } catch (_: Exception) { 0L }
+                val v = VideoEntry(file.name ?: "未命名视频", file.uri, file.length(), path.ifEmpty { "U盘根目录" }, file.type, duration)
                 if (path.isEmpty()) rootVideos.add(v)
                 else {
                     val top = path.substringBefore("/")
@@ -207,7 +208,8 @@ private fun isVideo(name: String?, mime: String?): Boolean {
     if (mime?.startsWith("video/") == true) return true
     return listOf(".mp4", ".mkv", ".mov", ".avi", ".wmv", ".flv", ".webm", ".m4v", ".3gp", ".ts").any { name?.lowercase(Locale.ROOT)?.endsWith(it) == true }
 }
-private fun formatDuration(ms: Long): String { val total = ms / 1000; return String.format(Locale.getDefault(), "%02d:%02d", total / 60, total % 60) }\nprivate fun formatSize(bytes: Long): String = when {
+private fun formatDuration(ms: Long): String { val total = ms / 1000; return String.format(Locale.getDefault(), "%02d:%02d", total / 60, total % 60) }
+private fun formatSize(bytes: Long): String = when {
     bytes >= 1024L*1024*1024 -> String.format(Locale.getDefault(), "%.2fGB", bytes / (1024.0*1024*1024))
     bytes >= 1024L*1024 -> String.format(Locale.getDefault(), "%.1fMB", bytes / (1024.0*1024))
     else -> "${bytes / 1024}KB"
