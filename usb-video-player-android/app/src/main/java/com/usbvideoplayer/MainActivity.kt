@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -81,6 +82,8 @@ private fun UsbApp(initialUri: Uri?, onChoose: () -> Unit = {}) {
     var currentFolder by remember { mutableStateOf<FolderEntry?>(null) }
     var playing by remember { mutableStateOf<VideoEntry?>(null) }
     var viewingImage by remember { mutableStateOf<VideoEntry?>(null) }
+    // Keep list scroll position while the player screen temporarily replaces the list.
+    val mediaListState = rememberLazyListState()
     var loading by remember { mutableStateOf(false) }
     var usbReady by remember { mutableStateOf(treeUri != null) }
     val scope = rememberCoroutineScope()
@@ -180,7 +183,7 @@ private fun UsbApp(initialUri: Uri?, onChoose: () -> Unit = {}) {
                                 }
                             }
                         } else {
-                            LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            LazyColumn(state = mediaListState, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 items(visible) { video ->
                                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White).clickable { if (video.isImage) viewingImage = video else playing = video }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                         MediaThumb(video, Modifier.size(112.dp, 78.dp).clip(RoundedCornerShape(9.dp)))
