@@ -56,9 +56,11 @@ class MainActivity : ComponentActivity() {
     private val chooseUsb = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-            setContent { UsbApp(uri, onChoose = { chooseUsb.launch(null) }) }
+            setContent { UsbApp(uri, onChoose = { launchUsbPicker() }) }
         }
     }
+    private fun launchUsbPicker() { chooseUsb.launch(null) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val saved = getSharedPreferences("usb", MODE_PRIVATE).getString("tree", null)?.let(Uri::parse)
