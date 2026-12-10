@@ -18,3 +18,5 @@ Build workflow: `.github/workflows/build-usb-video-player.yml` (repository root)
 Build fix checkpoint: Kotlin compile errors from the previous run have been corrected in MainActivity.kt.
 
 Rebuild after correcting literal escaped newlines in Kotlin source.
+
+Build rerun after replacing all literal newline escape sequences in Kotlin source.
