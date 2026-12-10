@@ -11,3 +11,6 @@
 ## 构建
 Android Studio 打开本目录，使用 JDK 17、Gradle 8.9、Android Gradle Plugin 8.7.3 构建。
 GitHub Actions 工作流位于 `.github/workflows/build-apk.yml`。
+
+
+Build workflow: `.github/workflows/build-usb-video-player.yml` (repository root).
