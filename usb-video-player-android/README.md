@@ -14,3 +14,5 @@ GitHub Actions 工作流位于 `.github/workflows/build-apk.yml`。
 
 
 Build workflow: `.github/workflows/build-usb-video-player.yml` (repository root).
+
+Build fix checkpoint: Kotlin compile errors from the previous run have been corrected in MainActivity.kt.
